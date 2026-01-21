@@ -1,0 +1,345 @@
+@import "tailwindcss";
+
+/* ===== Theme Configuration for Tailwind v4 ===== */
+/* LivLynX Brand Theme - Modern, Sleek, Tech-Inspired */
+@theme {
+  /* Primary Colors - Dark Charcoal (matching logo) */
+  --color-primary-50: #f7f7f7;
+  --color-primary-100: #e3e3e3;
+  --color-primary-200: #c8c8c8;
+  --color-primary-300: #a4a4a4;
+  --color-primary-400: #818181;
+  --color-primary-500: #666666;
+  --color-primary-600: #515151;
+  --color-primary-700: #434343;
+  --color-primary-800: #383838;
+  --color-primary-900: #1a1a1a;
+  --color-primary-950: #0d0d0d;
+
+  /* Accent Colors - Warm Gold/Bronze for highlights */
+  --color-accent-50: #fefcf3;
+  --color-accent-100: #fef7e0;
+  --color-accent-200: #fcedb8;
+  --color-accent-300: #f9dd85;
+  --color-accent-400: #f5c542;
+  --color-accent-500: #e6a817;
+  --color-accent-600: #ca850d;
+  --color-accent-700: #a8620e;
+  --color-accent-800: #894e13;
+  --color-accent-900: #714114;
+
+  /* Neutral Colors - Warm Gray/Cream tones */
+  --color-neutral-50: #fafaf8;
+  --color-neutral-100: #f5f5f0;
+  --color-neutral-200: #e8e8e0;
+  --color-neutral-300: #d4d4c8;
+  --color-neutral-400: #a3a398;
+  --color-neutral-500: #737368;
+  --color-neutral-600: #5c5c52;
+  --color-neutral-700: #484842;
+  --color-neutral-800: #2d2d28;
+  --color-neutral-900: #1a1a18;
+  --color-neutral-950: #0f0f0d;
+
+  /* Semantic Colors */
+  --color-success-50: #ecfdf5;
+  --color-success-500: #10b981;
+  --color-success-600: #059669;
+  --color-warning-50: #fffbeb;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #d97706;
+  --color-error-50: #fef2f2;
+  --color-error-500: #ef4444;
+  --color-error-600: #dc2626;
+  --color-info-50: #eff6ff;
+  --color-info-500: #3b82f6;
+  --color-info-600: #2563eb;
+
+  /* Fonts */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Animations */
+  --animate-fade-in: fade-in 0.5s ease-out forwards;
+  --animate-fade-in-up: fade-in-up 0.5s ease-out forwards;
+  --animate-scale-in: scale-in 0.3s ease-out forwards;
+  --animate-shimmer: shimmer 1.5s infinite;
+  --animate-float: float 3s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 20px rgba(230, 168, 23, 0.3); }
+    50% { box-shadow: 0 0 40px rgba(230, 168, 23, 0.5); }
+  }
+}
+
+/* ===== Base Styles ===== */
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #fafaf8;
+    color: #1a1a18;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Custom Scrollbar - Sleek Dark */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #f5f5f0;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #a3a398;
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #737368;
+  }
+
+  ::selection {
+    background: #1a1a1a;
+    color: #fafaf8;
+  }
+}
+
+/* ===== Custom Utilities ===== */
+@layer utilities {
+  /* Gradient Text - Brand Style */
+  .gradient-text {
+    background: linear-gradient(135deg, #1a1a1a 0%, #434343 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .gradient-text-hero {
+    background: linear-gradient(135deg, #1a1a1a 0%, #515151 50%, #818181 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    color: #1a1a1a;
+  }
+
+  .gradient-text-accent {
+    background: linear-gradient(135deg, #e6a817 0%, #f5c542 50%, #fcedb8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Shimmer/Skeleton Animation */
+  .animate-shimmer {
+    background: linear-gradient(
+      90deg,
+      #e8e8e0 0%,
+      #f5f5f0 50%,
+      #e8e8e0 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+
+  /* Float Animation */
+  .animate-float {
+    animation: float 3s ease-in-out infinite;
+  }
+
+  /* Glass Effect - Light */
+  .glass {
+    background: rgba(250, 250, 248, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(26, 26, 24, 0.08);
+  }
+
+  /* Glass Effect - Dark */
+  .glass-dark {
+    background: rgba(26, 26, 24, 0.9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(250, 250, 248, 0.1);
+  }
+
+  /* Card Hover */
+  .card-hover {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .card-hover:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 20px 40px -12px rgba(26, 26, 24, 0.15);
+  }
+
+  /* Accent Glow */
+  .accent-glow {
+    box-shadow: 0 0 30px rgba(230, 168, 23, 0.2);
+  }
+
+  .accent-glow:hover {
+    box-shadow: 0 0 40px rgba(230, 168, 23, 0.3);
+  }
+
+  /* Line Clamp */
+  .line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Hide Scrollbar */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Skeleton */
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      #e8e8e0 0%,
+      #f5f5f0 50%,
+      #e8e8e0 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 0.5rem;
+  }
+}
+
+/* ===== Component Styles ===== */
+@layer components {
+  /* Badge Styles */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-radius: 9999px;
+  }
+
+  .badge-primary {
+    background-color: #1a1a1a;
+    color: #fafaf8;
+  }
+
+  .badge-accent {
+    background-color: #fef7e0;
+    color: #a8620e;
+  }
+
+  .badge-success {
+    background-color: #ecfdf5;
+    color: #059669;
+  }
+
+  .badge-warning {
+    background-color: #fffbeb;
+    color: #d97706;
+  }
+
+  .badge-error {
+    background-color: #fef2f2;
+    color: #dc2626;
+  }
+
+  /* Input Focus */
+  .input-focus {
+    transition: all 0.2s ease;
+  }
+
+  .input-focus:focus {
+    border-color: #1a1a1a;
+    box-shadow: 0 0 0 3px rgba(26, 26, 24, 0.1);
+  }
+
+  /* Button Primary - Dark */
+  .btn-primary {
+    background-color: #1a1a1a;
+    color: #fafaf8;
+    transition: all 0.2s ease;
+  }
+
+  .btn-primary:hover {
+    background-color: #2d2d28;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(26, 26, 24, 0.2);
+  }
+
+  /* Button Accent - Gold */
+  .btn-accent {
+    background-color: #e6a817;
+    color: #1a1a1a;
+    transition: all 0.2s ease;
+  }
+
+  .btn-accent:hover {
+    background-color: #f5c542;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(230, 168, 23, 0.3);
+  }
+}

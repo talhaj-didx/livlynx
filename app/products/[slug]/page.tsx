@@ -25,22 +25,20 @@ import { Button } from '@/components/ui/Button'
 import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useGetProductQuery, useGetProductsQuery } from '@/lib/store/api/productsApi'
-import { useAddToCartMutation } from '@/lib/store/api/cartApi'
-import { useToast } from '@/components/ui/Toast'
+import { useCart } from '@/lib/hooks/useCart'
 import { cn, formatPrice, getDiscountPercentage } from '@/lib/utils'
 
 export default function ProductDetailPage() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
-  const { success, error: showError } = useToast()
 
   const { data: product, isLoading } = useGetProductQuery(slug)
   const { data: relatedProducts } = useGetProductsQuery(
     { category: product?.category_id || undefined },
     { skip: !product?.category_id }
   )
-  const [addToCart, { isLoading: isAddingToCart }] = useAddToCartMutation()
+  const { addToCart, isLoading: isAddingToCart } = useCart()
 
   const [selectedVariant, setSelectedVariant] = useState<string | null>(null)
   const [quantity, setQuantity] = useState(1)
@@ -55,15 +53,13 @@ export default function ProductDetailPage() {
         product_id: product.id,
         variant_id: selectedVariant || undefined,
         quantity,
-      }).unwrap()
-      success('Added to cart successfully!')
-    } catch (err: any) {
-      if (err.error?.includes('Not authenticated')) {
-        showError('Please sign in to add items to cart')
-        router.push(`/auth/login?redirect=/products/${slug}`)
-      } else {
-        showError(err.error || 'Failed to add to cart')
-      }
+      })
+      
+      // Redirect to checkout after successfully adding to cart
+      router.push('/checkout')
+    } catch (error) {
+      // Error is already handled by useCart hook (toast notification)
+      // Don't redirect on error
     }
   }
 

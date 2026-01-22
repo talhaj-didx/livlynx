@@ -21,20 +21,14 @@ import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { ConfirmDialog } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
-import {
-  useGetCartQuery,
-  useUpdateCartItemMutation,
-  useRemoveFromCartMutation,
-} from '@/lib/store/api/cartApi'
+import { useCartWithGuest } from '@/lib/hooks/useCartWithGuest'
 import { formatPrice } from '@/lib/utils'
 import { useState } from 'react'
 
 export default function CartPage() {
   const router = useRouter()
   const { success, error: showError } = useToast()
-  const { data: cartItems, isLoading, error } = useGetCartQuery()
-  const [updateCartItem] = useUpdateCartItemMutation()
-  const [removeFromCart] = useRemoveFromCartMutation()
+  const { cartItems, isLoading, updateQuantity, removeItem } = useCartWithGuest()
 
   const [itemToRemove, setItemToRemove] = useState<string | null>(null)
   const [couponCode, setCouponCode] = useState('')
@@ -44,9 +38,9 @@ export default function CartPage() {
       setItemToRemove(id)
     } else {
       try {
-        await updateCartItem({ id, quantity }).unwrap()
+        await updateQuantity(id, quantity)
       } catch (err: any) {
-        showError(err.error || 'Failed to update quantity')
+        showError(err.message || 'Failed to update quantity')
       }
     }
   }
@@ -54,10 +48,10 @@ export default function CartPage() {
   const handleRemove = async () => {
     if (!itemToRemove) return
     try {
-      await removeFromCart(itemToRemove).unwrap()
+      await removeItem(itemToRemove)
       success('Item removed from cart')
     } catch (err: any) {
-      showError(err.error || 'Failed to remove item')
+      showError(err.message || 'Failed to remove item')
     } finally {
       setItemToRemove(null)
     }
@@ -164,9 +158,10 @@ export default function CartPage() {
               <AnimatePresence mode="popLayout">
                 {cartItems.map((item, index) => {
                   const price = item.variant?.price ?? item.product.price
+                  const itemKey = item.id || `${item.product_id}-${item.variant_id || 'none'}-${index}`
                   return (
                     <motion.div
-                      key={item.id}
+                      key={itemKey}
                       layout
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -176,7 +171,7 @@ export default function CartPage() {
                     >
                       {/* Image */}
                       <Link
-                        href={`/products/${item.product.slug}`}
+                        href={item.product.slug ? `/products/${item.product.slug}` : '#'}
                         className="relative w-full sm:w-24 h-32 sm:h-24 rounded-xl overflow-hidden bg-neutral-100 flex-shrink-0"
                       >
                         {item.product.product_images?.[0] ? (
@@ -196,7 +191,7 @@ export default function CartPage() {
                       {/* Details */}
                       <div className="flex-1 min-w-0">
                         <Link
-                          href={`/products/${item.product.slug}`}
+                          href={item.product.slug ? `/products/${item.product.slug}` : '#'}
                           className="font-semibold text-neutral-900 hover:text-primary-600 transition-colors line-clamp-1"
                         >
                           {item.product.name}
@@ -213,7 +208,7 @@ export default function CartPage() {
                       <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
                         <div className="flex items-center border border-neutral-200 rounded-xl overflow-hidden">
                           <button
-                            onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
+                            onClick={() => handleQuantityChange(itemKey, item.quantity - 1)}
                             className="p-2 hover:bg-neutral-100 transition-colors"
                           >
                             <Minus className="h-4 w-4" />
@@ -222,7 +217,7 @@ export default function CartPage() {
                             {item.quantity}
                           </span>
                           <button
-                            onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
+                            onClick={() => handleQuantityChange(itemKey, item.quantity + 1)}
                             className="p-2 hover:bg-neutral-100 transition-colors"
                           >
                             <Plus className="h-4 w-4" />
@@ -234,7 +229,7 @@ export default function CartPage() {
                             {formatPrice(price * item.quantity)}
                           </span>
                           <button
-                            onClick={() => setItemToRemove(item.id)}
+                            onClick={() => setItemToRemove(itemKey)}
                             className="p-2 text-neutral-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                           >
                             <Trash2 className="h-5 w-5" />

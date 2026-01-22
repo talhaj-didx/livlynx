@@ -17,8 +17,7 @@ import { Navbar, Footer } from '@/components/layout'
 import { ProductCard, ProductCardSkeleton, ProductGrid } from '@/components/products/ProductCard'
 import { Button } from '@/components/ui/Button'
 import { useGetProductsQuery, useGetCategoriesQuery } from '@/lib/store/api/productsApi'
-import { useAddToCartMutation } from '@/lib/store/api/cartApi'
-import { useToast } from '@/components/ui/Toast'
+import { useCart } from '@/lib/hooks/useCart'
 import { cn } from '@/lib/utils'
 
 const sortOptions = [
@@ -31,7 +30,6 @@ const sortOptions = [
 function ProductsContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { success, error: showError } = useToast()
   
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '')
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || '')
@@ -44,7 +42,7 @@ function ProductsContent() {
     search: searchTerm || undefined,
   })
   const { data: categories } = useGetCategoriesQuery()
-  const [addToCart] = useAddToCartMutation()
+  const { addToCart } = useCart()
 
   // Update URL with filters
   useEffect(() => {
@@ -72,17 +70,7 @@ function ProductsContent() {
   }) : []
 
   const handleAddToCart = async (productId: string) => {
-    try {
-      await addToCart({ product_id: productId, quantity: 1 }).unwrap()
-      success('Added to cart successfully!')
-    } catch (err: any) {
-      if (err.error?.includes('Not authenticated')) {
-        showError('Please sign in to add items to cart')
-        router.push('/auth/login?redirect=/products')
-      } else {
-        showError(err.error || 'Failed to add to cart')
-      }
-    }
+    await addToCart({ product_id: productId, quantity: 1 })
   }
 
   const clearFilters = () => {

@@ -143,13 +143,33 @@ export const adminApi = createApi({
     getOrders: builder.query<Order[], { status?: string; search?: string }>({
       queryFn: async (params) => {
         const supabase = createClient()
-        let query = supabase.from('orders').select('*')
+        const { data: { user }, error: authError } = await supabase.auth.getUser()
+        if (authError || !user) {
+          return { error: { status: 'CUSTOM_ERROR', error: authError?.message || 'Not authenticated' } }
+        }
+
+        // Check admin role
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .single()
+
+        if (profile?.role !== 'admin') {
+          return { error: { status: 'CUSTOM_ERROR', error: 'Unauthorized' } }
+        }
+
+        // Use admin client to bypass RLS and see all orders including guest orders
+        const { createAdminClient } = await import('@/lib/supabase/admin')
+        const adminSupabase = createAdminClient()
+        
+        let query = adminSupabase.from('orders').select('*')
 
         if (params.status) {
           query = query.eq('status', params.status)
         }
         if (params.search) {
-          query = query.or(`order_number.ilike.%${params.search}%`)
+          query = query.or(`order_number.ilike.%${params.search}%,customer_email.ilike.%${params.search}%`)
         }
 
         const { data, error } = await query.order('created_at', { ascending: false })

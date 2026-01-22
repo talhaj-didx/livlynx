@@ -20,6 +20,7 @@ import { Navbar, Footer } from '@/components/layout'
 import { ProductCard, ProductCardSkeleton } from '@/components/products/ProductCard'
 import { Button } from '@/components/ui/Button'
 import { useGetFeaturedProductsQuery, useGetCategoriesQuery } from '@/lib/store/api/productsApi'
+import { useCart } from '@/lib/hooks/useCart'
 
 const features = [
   {
@@ -91,6 +92,7 @@ const staggerContainer = {
 export default function Home() {
   const { data: featuredProducts, isLoading: productsLoading } = useGetFeaturedProductsQuery()
   const { data: categories, isLoading: categoriesLoading } = useGetCategoriesQuery()
+  const { addToCart } = useCart()
 
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -352,7 +354,12 @@ export default function Home() {
             ) : featuredProducts && featuredProducts.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {featuredProducts.slice(0, 8).map((product, index) => (
-                  <ProductCard key={product.id} product={product} index={index} />
+                  <ProductCard 
+                    key={product.id} 
+                    product={product} 
+                    index={index}
+                    onAddToCart={(productId) => addToCart({ product_id: productId, quantity: 1 })}
+                  />
                 ))}
               </div>
             ) : (

@@ -42,10 +42,48 @@ export default function Navbar() {
   const userMenuRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
+  // Get cart count (authenticated or guest)
   const { data: cartItems } = useGetCartQuery(undefined, {
     skip: !user,
   })
-  const cartCount = cartItems?.reduce((sum, item) => sum + item.quantity, 0) || 0
+  const [guestCartCount, setGuestCartCount] = useState(0)
+
+  // Get authenticated cart count
+  const authCartCount = cartItems?.reduce((sum, item) => sum + item.quantity, 0) || 0
+
+  // Get guest cart count
+  useEffect(() => {
+    if (!user) {
+      const updateGuestCount = () => {
+        try {
+          const { getGuestCart } = require('@/lib/utils/guest-cart')
+          const guestCart = getGuestCart()
+          const count = guestCart.reduce((sum: number, item: any) => sum + item.quantity, 0)
+          setGuestCartCount(count)
+        } catch (error) {
+          setGuestCartCount(0)
+        }
+      }
+
+      updateGuestCount()
+
+      // Listen for custom event when guest cart changes
+      const handleCartUpdate = () => updateGuestCount()
+      window.addEventListener('guestCartUpdated', handleCartUpdate)
+      
+      // Also check on focus (for same-tab updates)
+      window.addEventListener('focus', updateGuestCount)
+
+      return () => {
+        window.removeEventListener('guestCartUpdated', handleCartUpdate)
+        window.removeEventListener('focus', updateGuestCount)
+      }
+    } else {
+      setGuestCartCount(0)
+    }
+  }, [user])
+
+  const cartCount = user ? authCartCount : guestCartCount
 
   // Handle scroll effect
   useEffect(() => {

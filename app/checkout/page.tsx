@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Lock,
   ArrowLeft,
+  Mail,
 } from 'lucide-react'
 import { Navbar, Footer } from '@/components/layout'
 import { Button } from '@/components/ui/Button'
@@ -24,22 +25,39 @@ import { useGetCartQuery, useClearCartMutation } from '@/lib/store/api/cartApi'
 import { useCreateOrderMutation } from '@/lib/store/api/ordersApi'
 import { createClient } from '@/lib/supabase/client'
 import { formatPrice } from '@/lib/utils'
+import { getGuestCart, clearGuestCart } from '@/lib/utils/guest-cart'
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
-function CheckoutForm() {
+interface CartItem {
+  id?: string
+  product_id: string
+  variant_id?: string
+  quantity: number
+  product: any
+  variant?: any
+}
+
+function CheckoutForm({
+  cartItems,
+  isGuest,
+  guestEmail,
+}: {
+  cartItems: CartItem[]
+  isGuest: boolean
+  guestEmail?: string
+}) {
   const stripe = useStripe()
   const elements = useElements()
   const router = useRouter()
   const { success, error: showError } = useToast()
-  const { data: cartItems } = useGetCartQuery()
   const [createOrder] = useCreateOrderMutation()
   const [clearCart] = useClearCartMutation()
   const [loading, setLoading] = useState(false)
-  const [step, setStep] = useState(1)
 
   const [shippingInfo, setShippingInfo] = useState({
     fullName: '',
+    email: guestEmail || '',
     address: '',
     city: '',
     state: '',
@@ -72,24 +90,28 @@ function CheckoutForm() {
     }
   }, [shippingInfo, billingInfo.sameAsShipping])
 
-  const subtotal = cartItems?.reduce((sum, item) => {
+  const subtotal = cartItems.reduce((sum, item) => {
     const price = item.variant?.price ?? item.product.price
     return sum + price * item.quantity
-  }, 0) || 0
+  }, 0)
 
   const tax = subtotal * 0.1
   const shipping = subtotal >= 50 ? 0 : 10
   const total = subtotal + tax + shipping
 
   const validateShipping = () => {
-    const { fullName, address, city, state, zipCode, phone } = shippingInfo
-    return fullName && address && city && state && zipCode && phone
+    const { fullName, email, address, city, state, zipCode, phone } = shippingInfo
+    return fullName && email && address && city && state && zipCode && phone
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!stripe || !elements) {
-      showError('Payment system not ready. Please wait...')
+    if (!stripe || !elements || loading) {
+      if (loading) {
+        showError('Payment is already being processed. Please wait...')
+      } else {
+        showError('Payment system not ready. Please wait...')
+      }
       return
     }
 
@@ -103,6 +125,7 @@ function CheckoutForm() {
           payment_method_data: {
             billing_details: {
               name: billingInfo.fullName || shippingInfo.fullName,
+              email: shippingInfo.email,
               phone: shippingInfo.phone || undefined,
               address: {
                 line1: billingInfo.address || shippingInfo.address,
@@ -118,20 +141,96 @@ function CheckoutForm() {
       })
 
       if (paymentError) {
+        // Check if error is because payment already succeeded
+        if (paymentError.code === 'payment_intent_unexpected_state' && 
+            paymentError.payment_intent?.status === 'succeeded') {
+          // Payment already succeeded, proceed with order creation
+          const succeededIntent = paymentError.payment_intent
+          if (succeededIntent) {
+            if (isGuest) {
+              const response = await fetch('/api/create-guest-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  cartItems: cartItems.map((item) => ({
+                    product_id: item.product_id,
+                    variant_id: item.variant_id,
+                    quantity: item.quantity,
+                  })),
+                  shipping_address: shippingInfo,
+                  billing_address: billingInfo,
+                  payment_intent_id: succeededIntent.id,
+                  email: shippingInfo.email,
+                }),
+              })
+
+              if (!response.ok) {
+                const error = await response.json()
+                throw new Error(error.error || 'Failed to create order')
+              }
+
+              clearGuestCart()
+            } else {
+              await createOrder({
+                shipping_address: shippingInfo,
+                billing_address: billingInfo,
+                payment_intent_id: succeededIntent.id,
+              }).unwrap()
+
+              try {
+                await clearCart().unwrap()
+              } catch (clearError) {
+                console.error('Error clearing cart:', clearError)
+              }
+            }
+
+            success('Order placed successfully!')
+            router.push(`/checkout/success?payment_intent=${succeededIntent.id}`)
+            return
+          }
+        }
         throw new Error(paymentError.message || 'Payment failed')
       }
 
       if (paymentIntent && paymentIntent.status === 'succeeded') {
-        await createOrder({
-          shipping_address: shippingInfo,
-          billing_address: billingInfo,
-          payment_intent_id: paymentIntent.id,
-        }).unwrap()
+        if (isGuest) {
+          // Create guest order
+          const response = await fetch('/api/create-guest-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              cartItems: cartItems.map((item) => ({
+                product_id: item.product_id,
+                variant_id: item.variant_id,
+                quantity: item.quantity,
+              })),
+              shipping_address: shippingInfo,
+              billing_address: billingInfo,
+              payment_intent_id: paymentIntent.id,
+              email: shippingInfo.email,
+            }),
+          })
 
-        try {
-          await clearCart().unwrap()
-        } catch (clearError) {
-          console.error('Error clearing cart:', clearError)
+          if (!response.ok) {
+            const error = await response.json()
+            throw new Error(error.error || 'Failed to create order')
+          }
+
+          // Clear guest cart
+          clearGuestCart()
+        } else {
+          // Create authenticated order
+          await createOrder({
+            shipping_address: shippingInfo,
+            billing_address: billingInfo,
+            payment_intent_id: paymentIntent.id,
+          }).unwrap()
+
+          try {
+            await clearCart().unwrap()
+          } catch (clearError) {
+            console.error('Error clearing cart:', clearError)
+          }
         }
 
         success('Order placed successfully!')
@@ -161,7 +260,7 @@ function CheckoutForm() {
             className="bg-white rounded-2xl shadow-sm border border-neutral-100 p-6"
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary-600 text-white text-sm font-bold">
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-neutral-900 text-neutral-50 text-sm font-bold">
                 1
               </div>
               <h2 className="text-lg font-semibold text-neutral-900">Shipping Information</h2>
@@ -174,6 +273,15 @@ function CheckoutForm() {
                 onChange={(e) => setShippingInfo({ ...shippingInfo, fullName: e.target.value })}
                 required
                 fullWidth
+              />
+              <Input
+                label={isGuest ? 'Email *' : 'Email'}
+                type="email"
+                value={shippingInfo.email}
+                onChange={(e) => setShippingInfo({ ...shippingInfo, email: e.target.value })}
+                required={isGuest}
+                fullWidth
+                leftIcon={<Mail className="h-5 w-5" />}
               />
               <Input
                 label="Phone"
@@ -231,7 +339,7 @@ function CheckoutForm() {
             className="bg-white rounded-2xl shadow-sm border border-neutral-100 p-6"
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary-600 text-white text-sm font-bold">
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-neutral-900 text-neutral-50 text-sm font-bold">
                 2
               </div>
               <h2 className="text-lg font-semibold text-neutral-900">Billing Information</h2>
@@ -242,7 +350,7 @@ function CheckoutForm() {
                 type="checkbox"
                 checked={billingInfo.sameAsShipping}
                 onChange={(e) => setBillingInfo({ ...billingInfo, sameAsShipping: e.target.checked })}
-                className="w-5 h-5 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                className="w-5 h-5 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
               />
               <span className="text-sm text-neutral-700">Same as shipping address</span>
             </label>
@@ -300,7 +408,7 @@ function CheckoutForm() {
             className="bg-white rounded-2xl shadow-sm border border-neutral-100 p-6"
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary-600 text-white text-sm font-bold">
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-neutral-900 text-neutral-50 text-sm font-bold">
                 3
               </div>
               <h2 className="text-lg font-semibold text-neutral-900">Payment</h2>
@@ -331,10 +439,10 @@ function CheckoutForm() {
 
               {/* Items */}
               <div className="space-y-4 max-h-64 overflow-y-auto">
-                {cartItems.map((item) => {
+                {cartItems.map((item, index) => {
                   const price = item.variant?.price ?? item.product.price
                   return (
-                    <div key={item.id} className="flex gap-3">
+                    <div key={item.id || index} className="flex gap-3">
                       <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-neutral-100 flex-shrink-0">
                         {item.product.product_images?.[0] ? (
                           <Image
@@ -348,7 +456,7 @@ function CheckoutForm() {
                             <ShoppingBag className="h-6 w-6" />
                           </div>
                         )}
-                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-neutral-700 text-white text-xs rounded-full flex items-center justify-center">
+                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-neutral-900 text-neutral-50 text-xs rounded-full flex items-center justify-center">
                           {item.quantity}
                         </span>
                       </div>
@@ -389,7 +497,7 @@ function CheckoutForm() {
                 </div>
                 <div className="flex justify-between pt-3 border-t border-neutral-200">
                   <span className="text-lg font-semibold">Total</span>
-                  <span className="text-lg font-bold text-primary-600">{formatPrice(total)}</span>
+                  <span className="text-lg font-bold text-neutral-900">{formatPrice(total)}</span>
                 </div>
               </div>
 
@@ -422,18 +530,13 @@ function CheckoutForm() {
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const { data: cartItems } = useGetCartQuery()
+  const { data: authenticatedCartItems } = useGetCartQuery()
   const [isCheckingAuth, setIsCheckingAuth] = useState(true)
+  const [isGuest, setIsGuest] = useState(false)
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-
-  const subtotal = cartItems?.reduce((sum, item) => {
-    const price = item.variant?.price ?? item.product.price
-    return sum + price * item.quantity
-  }, 0) || 0
-  const tax = subtotal * 0.1
-  const shipping = subtotal >= 50 ? 0 : 10
-  const total = subtotal + tax + shipping
+  const [cartItems, setCartItems] = useState<CartItem[]>([])
+  const [guestEmail, setGuestEmail] = useState('')
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -441,36 +544,131 @@ export default function CheckoutPage() {
       const { data: { user } } = await supabase.auth.getUser()
 
       if (!user) {
-        router.push('/auth/login?redirect=/checkout')
+        // Guest checkout - load from localStorage
+        setIsGuest(true)
+        setIsCheckingAuth(false)
+        
+        // Load guest cart and fetch product details
+        const guestCart = getGuestCart()
+        if (guestCart.length === 0) {
+          router.push('/cart')
+          return
+        }
+
+        // Fetch product details for guest cart
+        const productIds = guestCart.map((item) => item.product_id)
+        const { data: products } = await supabase
+          .from('products')
+          .select('*, product_images(*)')
+          .in('id', productIds)
+
+        const variantIds = guestCart
+          .map((item) => item.variant_id)
+          .filter((id): id is string => !!id)
+
+        let variants: any[] = []
+        if (variantIds.length > 0) {
+          const { data: variantData } = await supabase
+            .from('product_variants')
+            .select('*')
+            .in('id', variantIds)
+          variants = variantData || []
+        }
+
+        // Map guest cart to full cart items
+        const fullCartItems: CartItem[] = guestCart.map((item) => {
+          const product = products?.find((p) => p.id === item.product_id)
+          const variant = item.variant_id
+            ? variants.find((v) => v.id === item.variant_id)
+            : undefined
+
+          return {
+            product_id: item.product_id,
+            variant_id: item.variant_id,
+            quantity: item.quantity,
+            product: product || { id: item.product_id, price: 0, name: 'Unknown Product' },
+            variant,
+          }
+        })
+
+        setCartItems(fullCartItems)
+        setLoading(false)
         return
       }
 
+      // Authenticated user
+      setIsGuest(false)
       setIsCheckingAuth(false)
     }
 
     checkAuth()
   }, [router])
 
+  // Load cart items for authenticated users
+  useEffect(() => {
+    if (!isGuest && authenticatedCartItems) {
+      setCartItems(authenticatedCartItems as CartItem[])
+    }
+  }, [isGuest, authenticatedCartItems])
+
+  // Create payment intent
   useEffect(() => {
     const createPaymentIntent = async () => {
-      if (isCheckingAuth || !cartItems || cartItems.length === 0) {
+      if (isCheckingAuth || cartItems.length === 0) {
         setLoading(false)
         return
       }
 
       try {
-        const response = await fetch('/api/create-payment-intent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount: Math.round(total * 100) }),
-        })
+        const subtotal = cartItems.reduce((sum, item) => {
+          const price = item.variant?.price ?? item.product.price
+          return sum + price * item.quantity
+        }, 0)
+        const tax = subtotal * 0.1
+        const shipping = subtotal >= 50 ? 0 : 10
+        const total = subtotal + tax + shipping
 
-        if (!response.ok) {
-          throw new Error('Failed to create payment intent')
+        if (isGuest) {
+          // Guest payment intent
+          if (!guestEmail) {
+            setLoading(false)
+            return
+          }
+
+          const response = await fetch('/api/create-guest-payment-intent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              cartItems: cartItems.map((item) => ({
+                product_id: item.product_id,
+                variant_id: item.variant_id,
+                quantity: item.quantity,
+              })),
+              email: guestEmail,
+            }),
+          })
+
+          if (!response.ok) {
+            throw new Error('Failed to create payment intent')
+          }
+
+          const { clientSecret: secret } = await response.json()
+          setClientSecret(secret)
+        } else {
+          // Authenticated payment intent
+          const response = await fetch('/api/create-payment-intent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ amount: Math.round(total * 100) }),
+          })
+
+          if (!response.ok) {
+            throw new Error('Failed to create payment intent')
+          }
+
+          const { clientSecret: secret } = await response.json()
+          setClientSecret(secret)
         }
-
-        const { clientSecret: secret } = await response.json()
-        setClientSecret(secret)
       } catch (err) {
         console.error('Error creating payment intent:', err)
       } finally {
@@ -479,7 +677,7 @@ export default function CheckoutPage() {
     }
 
     createPaymentIntent()
-  }, [cartItems, total, isCheckingAuth])
+  }, [cartItems, isGuest, guestEmail, isCheckingAuth])
 
   if (isCheckingAuth || loading) {
     return (
@@ -487,7 +685,7 @@ export default function CheckoutPage() {
         <Navbar />
         <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
           <div className="flex flex-col items-center justify-center">
-            <div className="h-12 w-12 animate-spin rounded-full border-4 border-primary-600 border-t-transparent mb-4" />
+            <div className="h-12 w-12 animate-spin rounded-full border-4 border-neutral-900 border-t-transparent mb-4" />
             <p className="text-neutral-600">
               {isCheckingAuth ? 'Checking authentication...' : 'Loading checkout...'}
             </p>
@@ -497,7 +695,7 @@ export default function CheckoutPage() {
     )
   }
 
-  if (!cartItems || cartItems.length === 0) {
+  if (cartItems.length === 0) {
     return (
       <div className="min-h-screen bg-neutral-50">
         <Navbar />
@@ -508,6 +706,69 @@ export default function CheckoutPage() {
           <Button asChild>
             <Link href="/products">Browse Products</Link>
           </Button>
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  // Guest checkout - require email first
+  if (isGuest && !guestEmail && !clientSecret) {
+    return (
+      <div className="min-h-screen bg-neutral-50">
+        <Navbar />
+        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+          <nav className="flex items-center gap-2 text-sm mb-6">
+            <Link href="/cart" className="text-neutral-500 hover:text-neutral-900 flex items-center gap-1">
+              <ArrowLeft className="h-4 w-4" />
+              Back to Cart
+            </Link>
+            <ChevronRight className="h-4 w-4 text-neutral-400" />
+            <span className="text-neutral-900 font-medium">Checkout</span>
+          </nav>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-neutral-100 p-8"
+          >
+            <h1 className="text-2xl font-bold text-neutral-900 mb-2">Guest Checkout</h1>
+            <p className="text-neutral-600 mb-6">
+              Enter your email to continue with checkout. We'll use this to send your order confirmation.
+            </p>
+            <Input
+              label="Email Address"
+              type="email"
+              value={guestEmail}
+              onChange={(e) => setGuestEmail(e.target.value)}
+              placeholder="you@example.com"
+              required
+              fullWidth
+              leftIcon={<Mail className="h-5 w-5" />}
+            />
+            <Button
+              size="lg"
+              fullWidth
+              className="mt-6"
+              onClick={() => {
+                if (guestEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) {
+                  // Email is valid, payment intent will be created in useEffect
+                  // Just ensure we have the email set
+                }
+              }}
+              disabled={!guestEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)}
+            >
+              Continue to Checkout
+            </Button>
+            <div className="mt-6 text-center">
+              <p className="text-sm text-neutral-600">
+                Already have an account?{' '}
+                <Link href="/auth/login?redirect=/checkout" className="text-neutral-900 font-medium hover:underline">
+                  Sign in
+                </Link>
+              </p>
+            </div>
+          </motion.div>
         </main>
         <Footer />
       </div>
@@ -534,12 +795,12 @@ export default function CheckoutPage() {
           animate={{ opacity: 1, y: 0 }}
           className="text-3xl font-bold text-neutral-900 mb-8"
         >
-          Checkout
+          {isGuest ? 'Guest Checkout' : 'Checkout'}
         </motion.h1>
 
         {clientSecret ? (
           <Elements stripe={stripePromise} options={{ clientSecret }}>
-            <CheckoutForm />
+            <CheckoutForm cartItems={cartItems} isGuest={isGuest} guestEmail={guestEmail} />
           </Elements>
         ) : (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4">
